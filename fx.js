@@ -36,9 +36,9 @@
       x: Math.random() * W,
       y: anywhere ? Math.random() * H : H + 10,
       r: spark ? 0.8 + Math.random() * 1.2 : 1 + Math.random() * 2.2,
-      vy: spark ? 0.35 + Math.random() * 0.6 : 0.12 + Math.random() * 0.3,
+      vy: spark ? 0.12 + Math.random() * 0.2 : 0.05 + Math.random() * 0.12,
       sway: Math.random() * Math.PI * 2,
-      swaySpeed: 0.004 + Math.random() * 0.01,
+      swaySpeed: 0.002 + Math.random() * 0.004,
       color: spark ? pick(BRASS) : pick(DUST),
       spark: spark,
       tw: Math.random() * Math.PI * 2,
@@ -71,17 +71,17 @@
       var m = motes[i];
       m.y -= m.vy;
       m.sway += m.swaySpeed;
-      m.tw += 0.05;
+      m.tw += 0.012;
       var x = m.x + Math.sin(m.sway) * (m.spark ? 6 : 14);
       var fade = Math.min(1, m.y / (H * 0.25)); // гаснут у верхнего края
-      var alpha = (m.spark ? 0.75 : 0.45) * (0.6 + 0.4 * Math.sin(m.tw)) * Math.max(0, fade);
+      var alpha = (m.spark ? 0.5 : 0.35) * (0.75 + 0.25 * Math.sin(m.tw)) * Math.max(0, fade);
       glow(x, m.y, m.r, m.color, alpha);
       if (m.spark) {
-        ctx.strokeStyle = 'rgba(' + m.color + ',' + alpha * 0.5 + ')';
+        ctx.strokeStyle = 'rgba(' + m.color + ',' + alpha * 0.35 + ')';
         ctx.lineWidth = m.r * 0.8;
         ctx.beginPath();
         ctx.moveTo(x, m.y);
-        ctx.lineTo(x, m.y + m.vy * 14);
+        ctx.lineTo(x, m.y + m.vy * 30);
         ctx.stroke();
       }
       if (m.y < -10) motes[i] = spawn(false);
