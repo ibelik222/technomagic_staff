@@ -8,7 +8,8 @@
 //   onFormSubmit   — новая заявка: строка на листе «Статусы» и сообщение в админ-чат с кнопками статуса.
 //   doPost         — Telegram присылает нажатия кнопок; статус пишется в лист, сообщение обновляется.
 //   doGet          — страница на GitHub Pages спрашивает статус по нику: ?nick=...
-//   setupWebhook   — запустить один раз после развёртывания веб-приложения.
+//   setupWebhook   — запустить один раз: направляет кнопки Telegram на воркер Cloudflare
+//                    (cloudflare-worker/worker.js), который сразу отвечает Telegram «200 OK».
 //   importExisting — запустить один раз: переносит уже поданные заявки на лист «Статусы».
 
 const SPREADSHEET_ID = '1CyIDOW_OjSVnygQdF8MfxT535Dqh4pXKjUnXD2xjDP8';
@@ -128,22 +129,17 @@ function addApplication_(info) {
   }
 }
 
+/** Вызывать под блокировкой скрипта (её держит handleCallback_). */
 function setStatus_(id, code, who) {
-  const lock = LockService.getScriptLock();
-  lock.waitLock(20000);
-  try {
-    const sh = sheet_();
-    const rows = rows_(sh);
-    for (let i = 0; i < rows.length; i++) {
-      if (Number(rows[i][COL.id - 1]) === id) {
-        sh.getRange(i + 2, COL.status, 1, 3).setValues([[STATUSES[code].name, new Date(), who]]);
-        return { id: id, nick: rows[i][COL.nick - 1] };
-      }
+  const sh = sheet_();
+  const rows = rows_(sh);
+  for (let i = 0; i < rows.length; i++) {
+    if (Number(rows[i][COL.id - 1]) === id) {
+      sh.getRange(i + 2, COL.status, 1, 3).setValues([[STATUSES[code].name, new Date(), who]]);
+      return { id: id, nick: rows[i][COL.nick - 1] };
     }
-    return null;
-  } finally {
-    lock.releaseLock();
   }
+  return null;
 }
 
 // ---------- Telegram: кнопки ----------
@@ -171,46 +167,63 @@ function doPost(e) {
     if (!secret || (e.parameter || {}).secret !== secret) return ok_();
 
     const upd = JSON.parse(e.postData.contents);
-    // Apps Script отвечает Telegram редиректом, и тот может прислать то же обновление ещё раз.
+    // Telegram может прислать то же обновление ещё раз — второй раз не обрабатываем.
     const cache = CacheService.getScriptCache();
     const key = 'upd_' + upd.update_id;
     if (cache.get(key)) return ok_();
     cache.put(key, '1', 21600);
 
-    if (upd.callback_query) handleCallback_(upd.callback_query);
+    if (upd.callback_query) handleCallback_(upd.callback_query, upd.update_id);
   } catch (err) {
     console.error(err);
   }
   return ok_();
 }
 
-function handleCallback_(cq) {
+function handleCallback_(cq, updateId) {
   const m = /^st:(\d+):(\w+)$/.exec(cq.data || '');
   if (!m || !STATUSES[m[2]]) return answer_(cq.id, 'Неизвестная кнопка');
   if (!cq.message || String(cq.message.chat.id) !== String(CHAT_ID)) return answer_(cq.id, 'Нет доступа');
 
+  const id = Number(m[1]);
   const code = m[2];
   const from = cq.from || {};
   const who = from.username ? '@' + from.username : [from.first_name, from.last_name].filter(Boolean).join(' ');
-  const app = setStatus_(Number(m[1]), code, who);
-  if (!app) return answer_(cq.id, 'Заявка не найдена на листе «Статусы»');
 
-  answer_(cq.id, app.nick + ': ' + STATUSES[code].name);
+  // Под одной блокировкой: проверка порядка, запись в лист и правка сообщения.
+  // Так при быстрых нажатиях подряд и в таблице, и в чате остаётся последнее нажатие.
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const lastKey = 'last_upd_' + id;
+    if (updateId <= (Number(props.getProperty(lastKey)) || 0)) {
+      return answer_(cq.id, 'Нажатие устарело: статус уже изменён позже');
+    }
 
-  // Меняем только строку статуса в конце сообщения, форматирование выше сохраняется.
-  const msg = cq.message;
-  const text = msg.text || '';
-  let cut = text.lastIndexOf(STATUS_MARK);
-  if (cut === -1) cut = text.length;
-  const entities = (msg.entities || []).filter(function (en) { return en.offset + en.length <= cut; });
-  tg_('editMessageText', {
-    chat_id: msg.chat.id,
-    message_id: msg.message_id,
-    text: text.slice(0, cut) + STATUS_MARK + statusText_(code, who),
-    entities: entities,
-    disable_web_page_preview: true,
-    reply_markup: keyboard_(app.id),
-  });
+    const app = setStatus_(id, code, who);
+    if (!app) return answer_(cq.id, 'Заявка не найдена на листе «Статусы»');
+    props.setProperty(lastKey, String(updateId));
+
+    answer_(cq.id, app.nick + ': ' + STATUSES[code].name);
+
+    // Меняем только строку статуса в конце сообщения, форматирование выше сохраняется.
+    const msg = cq.message;
+    const text = msg.text || '';
+    let cut = text.lastIndexOf(STATUS_MARK);
+    if (cut === -1) cut = text.length;
+    const entities = (msg.entities || []).filter(function (en) { return en.offset + en.length <= cut; });
+    tg_('editMessageText', {
+      chat_id: msg.chat.id,
+      message_id: msg.message_id,
+      text: text.slice(0, cut) + STATUS_MARK + statusText_(code, who),
+      entities: entities,
+      disable_web_page_preview: true,
+      reply_markup: keyboard_(app.id),
+    });
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function answer_(id, text) {
@@ -266,18 +279,28 @@ function json_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
+// Внимание: на анонимный POST веб-приложение Apps Script всегда отвечает редиректом 302
+// (и с ContentService, и с HtmlService). Telegram считает это ошибкой доставки и повторяет нажатие.
 function ok_() {
   return ContentService.createTextOutput('ok');
 }
 
+/** Диагностика: что Telegram знает о вебхуке (очередь, последняя ошибка). */
+function webhookInfo() {
+  Logger.log(JSON.stringify(tg_('getWebhookInfo', {})));
+}
+
 // ---------- Запускать вручную ----------
 
-/** После «Развернуть → Новое развёртывание → Веб-приложение» (доступ: все). */
+/**
+ * Направляет нажатия кнопок из Telegram на воркер Cloudflare (свойство WORKER_URL),
+ * а без него — прямо на веб-приложение (свойство WEBAPP_URL).
+ */
 function setupWebhook() {
   const props = PropertiesService.getScriptProperties();
-  const url = props.getProperty('WEBAPP_URL') || ScriptApp.getService().getUrl();
-  if (!url || !/\/exec$/.test(url)) {
-    throw new Error('Нет адреса веб-приложения (/exec). Укажите его в свойстве скрипта WEBAPP_URL. Сейчас: ' + url);
+  const url = props.getProperty('WORKER_URL') || props.getProperty('WEBAPP_URL');
+  if (!url || !/^https:\/\//.test(url)) {
+    throw new Error('Укажите адрес воркера в свойстве скрипта WORKER_URL (или веб-приложения в WEBAPP_URL).');
   }
   let secret = props.getProperty('WEBHOOK_SECRET');
   if (!secret) {
