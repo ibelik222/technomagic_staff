@@ -54,6 +54,12 @@
 
     node.querySelector('.card-note').textContent = NOTES[item.status] || '';
 
+    if (item.status === 'no' && item.comment) {
+      var reason = node.querySelector('.card-reason');
+      reason.querySelector('.reason-text').textContent = item.comment;
+      reason.hidden = false;
+    }
+
     var dates = 'Подана ' + fmt(item.submitted, dateFmt);
     var upd = fmt(item.updated, timeFmt);
     if (item.status !== 'wait' && upd) dates += ', статус изменён ' + upd;

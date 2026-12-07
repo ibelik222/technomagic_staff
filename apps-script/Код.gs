@@ -7,6 +7,7 @@
 // Что делает:
 //   onFormSubmit   — новая заявка: строка на листе «Статусы» и сообщение в админ-чат с кнопками статуса.
 //   doPost         — Telegram присылает нажатия кнопок; статус пишется в лист, сообщение обновляется.
+//                    После «Отклонить» бот спрашивает причину; ответ админа пишется в колонку «Комментарий».
 //   doGet          — страница на GitHub Pages спрашивает статус по нику: ?nick=...
 //   setupWebhook   — запустить один раз: направляет кнопки Telegram на воркер Cloudflare
 //                    (cloudflare-worker/worker.js), который сразу отвечает Telegram «200 OK».
@@ -14,8 +15,10 @@
 
 const SPREADSHEET_ID = '1CyIDOW_OjSVnygQdF8MfxT535Dqh4pXKjUnXD2xjDP8';
 const STATUS_SHEET = 'Статусы';
-const HEADER = ['№', 'Ник', 'Должность', 'Сервер', 'Подана', 'Статус', 'Обновлено', 'Кем', 'ID ответа'];
-const COL = { id: 1, nick: 2, role: 3, server: 4, date: 5, status: 6, updated: 7, who: 8, resp: 9 };
+const HEADER = ['№', 'Ник', 'Должность', 'Сервер', 'Подана', 'Статус', 'Обновлено', 'Кем', 'ID ответа', 'Комментарий'];
+const COL = { id: 1, nick: 2, role: 3, server: 4, date: 5, status: 6, updated: 7, who: 8, resp: 9, comment: 10 };
+const COMMENT_MAX = 500;
+const REASON_MARK = '💬 Причина отказа'; // начало вопроса бота о причине; по нему узнаём ответы админов
 
 const STATUSES = {
   wait:   { name: 'Ожидание',        icon: '🕓' },
@@ -100,6 +103,9 @@ function sheet_() {
       SpreadsheetApp.newDataValidation().requireValueInList(names, true).build());
     sh.getRange(2, COL.date, sh.getMaxRows() - 1, 1).setNumberFormat('dd.mm.yyyy hh:mm');
     sh.getRange(2, COL.updated, sh.getMaxRows() - 1, 1).setNumberFormat('dd.mm.yyyy hh:mm');
+  } else if (sh.getLastColumn() < HEADER.length) {
+    // Лист создан старой версией скрипта — дописываем новые колонки в шапку.
+    sh.getRange(1, 1, 1, HEADER.length).setValues([HEADER]).setFontWeight('bold');
   }
   return sh;
 }
@@ -129,13 +135,32 @@ function addApplication_(info) {
   }
 }
 
-/** Вызывать под блокировкой скрипта (её держит handleCallback_). */
+/**
+ * Вызывать под блокировкой скрипта (её держит handleCallback_).
+ * Причина отказа относится только к статусу «Отклонена»: при любом другом статусе она стирается.
+ */
 function setStatus_(id, code, who) {
   const sh = sheet_();
   const rows = rows_(sh);
   for (let i = 0; i < rows.length; i++) {
     if (Number(rows[i][COL.id - 1]) === id) {
       sh.getRange(i + 2, COL.status, 1, 3).setValues([[STATUSES[code].name, new Date(), who]]);
+      if (code !== 'no') sh.getRange(i + 2, COL.comment).setValue('');
+      return { id: id, nick: rows[i][COL.nick - 1], prevStatus: String(rows[i][COL.status - 1]).trim() };
+    }
+  }
+  return null;
+}
+
+/** Записывает причину отказа. Вызывать под блокировкой скрипта. */
+function setComment_(id, text) {
+  const sh = sheet_();
+  const rows = rows_(sh);
+  for (let i = 0; i < rows.length; i++) {
+    if (Number(rows[i][COL.id - 1]) === id) {
+      const status = String(rows[i][COL.status - 1]).trim();
+      if (status !== STATUSES.no.name) return { id: id, nick: rows[i][COL.nick - 1], notRejected: true };
+      sh.getRange(i + 2, COL.comment).setValue(text);
       return { id: id, nick: rows[i][COL.nick - 1] };
     }
   }
@@ -174,6 +199,7 @@ function doPost(e) {
     cache.put(key, '1', 21600);
 
     if (upd.callback_query) handleCallback_(upd.callback_query, upd.update_id);
+    if (upd.message) handleReply_(upd.message);
   } catch (err) {
     console.error(err);
   }
@@ -221,9 +247,73 @@ function handleCallback_(cq, updateId) {
       disable_web_page_preview: true,
       reply_markup: keyboard_(app.id),
     });
+
+    // Только что отклонили — спрашиваем причину ответом на заявку.
+    if (code === 'no' && app.prevStatus !== STATUSES.no.name) askReason_(msg, app, who);
   } finally {
     lock.releaseLock();
   }
+}
+
+// ---------- Причина отказа ----------
+
+function reasonHead_(app) {
+  return REASON_MARK + ' для ' + app.nick + ' (заявка №' + app.id + ')';
+}
+
+function askReason_(appMsg, app, who) {
+  const mention = who.charAt(0) === '@' ? who + ', ' : '';
+  tg_('sendMessage', {
+    chat_id: appMsg.chat.id,
+    reply_to_message_id: appMsg.message_id,
+    text: reasonHead_(app) + '\n' + mention +
+      'ответьте на это сообщение, чтобы указать причину. Её увидят на странице статуса. Можно не отвечать.',
+    reply_markup: { force_reply: true, selective: true, input_field_placeholder: 'Причина отказа' },
+  });
+}
+
+/** Ответ админа на вопрос бота о причине отказа. Остальные сообщения чата игнорируются. */
+function handleReply_(msg) {
+  if (!msg.chat || String(msg.chat.id) !== String(CHAT_ID)) return;
+  const q = msg.reply_to_message;
+  if (!q || !q.from || !q.from.is_bot || (q.text || '').indexOf(REASON_MARK) !== 0) return;
+  const m = /\(заявка №(\d+)\)/.exec(q.text);
+  const text = String(msg.text || '').trim();
+  if (!m || !text) return;
+
+  const comment = text.length > COMMENT_MAX ? text.slice(0, COMMENT_MAX) + '…' : text;
+  const from = msg.from || {};
+  const who = from.username ? '@' + from.username : [from.first_name, from.last_name].filter(Boolean).join(' ');
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  let app;
+  try {
+    app = setComment_(Number(m[1]), comment);
+  } finally {
+    lock.releaseLock();
+  }
+
+  if (!app) {
+    tg_('sendMessage', { chat_id: msg.chat.id, reply_to_message_id: msg.message_id, text: 'Заявка не найдена на листе «Статусы».' });
+    return;
+  }
+  if (app.notRejected) {
+    tg_('sendMessage', {
+      chat_id: msg.chat.id, reply_to_message_id: msg.message_id,
+      text: 'Заявка ' + app.nick + ' уже не отклонена — причину не сохраняю.',
+    });
+    return;
+  }
+
+  // Вопрос бота превращается в карточку причины; на неё можно ответить ещё раз, чтобы заменить текст.
+  const time = Utilities.formatDate(new Date(), 'Europe/Moscow', 'dd.MM HH:mm');
+  tg_('editMessageText', {
+    chat_id: msg.chat.id,
+    message_id: q.message_id,
+    text: reasonHead_(app) + ':\n«' + comment + '»\n— ' + who + ', ' + time + ' МСК\n' +
+      'Чтобы изменить, ответьте на это сообщение ещё раз.',
+  });
 }
 
 function answer_(id, text) {
@@ -264,6 +354,7 @@ function doGet(e) {
         status: codeByName[name] || 'wait',
         statusName: name,
         updated: iso_(r[COL.updated - 1]),
+        comment: name === STATUSES.no.name ? String(r[COL.comment - 1] || '').trim() : '',
       };
     })
     .sort(function (a, b) { return String(b.submitted).localeCompare(String(a.submitted)); });
@@ -309,7 +400,7 @@ function setupWebhook() {
   }
   Logger.log(JSON.stringify(tg_('setWebhook', {
     url: url + '?secret=' + secret,
-    allowed_updates: ['callback_query'],
+    allowed_updates: ['callback_query', 'message'], // message — ответы админов с причиной отказа
     drop_pending_updates: true,
   })));
   Logger.log(JSON.stringify(tg_('getWebhookInfo', {})));

@@ -210,6 +210,17 @@ h1 {
 .card[data-status="no"] .path::after { background: linear-gradient(90deg, var(--brass), var(--no)); }
 
 .card-note { margin: 0; }
+
+.card-reason {
+  margin: 0.875rem 0 0;
+  padding: 0.75rem 1rem;
+  border-left: 3px solid var(--no);
+  border-radius: 0 8px 8px 0;
+  background: rgba(229, 115, 115, 0.08);
+}
+.card-reason[hidden] { display: none; }
+.reason-label { margin: 0 0 0.25rem; font-size: 0.875rem; font-weight: 700; color: var(--no); }
+.reason-text { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
 .card-dates { margin: 0.5rem 0 0; font-size: 0.875rem; color: var(--muted); }
 
 /* ---------- Низ ---------- */
