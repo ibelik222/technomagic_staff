@@ -1,4 +1,4 @@
-// Фон: магическая пыль (фиолетовая) и искры (латунь), всплывающие снизу вверх.
+// Фон: редкая магическая пыль, медленно всплывающая снизу вверх.
 // window.TMFX.burst(x, y, colors) — вспышка искр в точке экрана.
 (function () {
   'use strict';
@@ -23,7 +23,7 @@
     canvas.style.width = W + 'px';
     canvas.style.height = H + 'px';
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    var target = Math.round(Math.min(90, (W * H) / 16000));
+    var target = Math.round(Math.min(28, (W * H) / 50000));
     while (motes.length < target) motes.push(spawn(true));
     motes.length = target;
   }
@@ -31,26 +31,23 @@
   function pick(a) { return a[(Math.random() * a.length) | 0]; }
 
   function spawn(anywhere) {
-    var spark = Math.random() < 0.3;
     return {
       x: Math.random() * W,
       y: anywhere ? Math.random() * H : H + 10,
-      r: spark ? 0.8 + Math.random() * 1.2 : 1 + Math.random() * 2.2,
-      vy: spark ? 0.35 + Math.random() * 0.6 : 0.12 + Math.random() * 0.3,
+      r: 1 + Math.random() * 1.6,
+      vy: 0.08 + Math.random() * 0.17,
       sway: Math.random() * Math.PI * 2,
-      swaySpeed: 0.004 + Math.random() * 0.01,
-      color: spark ? pick(BRASS) : pick(DUST),
-      spark: spark,
-      tw: Math.random() * Math.PI * 2,
+      swaySpeed: 0.002 + Math.random() * 0.004,
+      color: pick(DUST),
     };
   }
 
   function burst(x, y, colors) {
     if (reduced) return;
     colors = colors || BRASS;
-    for (var i = 0; i < 46; i++) {
+    for (var i = 0; i < 28; i++) {
       var a = Math.random() * Math.PI * 2;
-      var s = 1.5 + Math.random() * 4.5;
+      var s = 1 + Math.random() * 3;
       bursts.push({
         x: x, y: y,
         vx: Math.cos(a) * s, vy: Math.sin(a) * s - 1.5,
@@ -71,19 +68,9 @@
       var m = motes[i];
       m.y -= m.vy;
       m.sway += m.swaySpeed;
-      m.tw += 0.05;
-      var x = m.x + Math.sin(m.sway) * (m.spark ? 6 : 14);
+      var x = m.x + Math.sin(m.sway) * 10;
       var fade = Math.min(1, m.y / (H * 0.25)); // гаснут у верхнего края
-      var alpha = (m.spark ? 0.75 : 0.45) * (0.6 + 0.4 * Math.sin(m.tw)) * Math.max(0, fade);
-      glow(x, m.y, m.r, m.color, alpha);
-      if (m.spark) {
-        ctx.strokeStyle = 'rgba(' + m.color + ',' + alpha * 0.5 + ')';
-        ctx.lineWidth = m.r * 0.8;
-        ctx.beginPath();
-        ctx.moveTo(x, m.y);
-        ctx.lineTo(x, m.y + m.vy * 14);
-        ctx.stroke();
-      }
+      glow(x, m.y, m.r, m.color, 0.3 * Math.max(0, fade));
       if (m.y < -10) motes[i] = spawn(false);
     }
 
@@ -127,16 +114,6 @@
     if (document.hidden) stop(); else if (!reduced) start();
   });
   if (!reduced) start();
-
-  // Лёгкий параллакс рунного круга за курсором.
-  var sigil = document.querySelector('.sigil');
-  if (sigil && !reduced && window.matchMedia('(pointer: fine)').matches) {
-    window.addEventListener('pointermove', function (e) {
-      var dx = (e.clientX / W - 0.5) * 16;
-      var dy = (e.clientY / H - 0.5) * 16;
-      sigil.style.translate = dx + 'px ' + dy + 'px';
-    });
-  }
 
   window.TMFX = { burst: burst, GREEN: ['111,207,151', '170,240,190', '201,164,92'] };
 })();
