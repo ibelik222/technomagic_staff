@@ -195,15 +195,15 @@ function handleCallback_(cq, updateId) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    const props = PropertiesService.getScriptProperties();
+    const cache = CacheService.getScriptCache();
     const lastKey = 'last_upd_' + id;
-    if (updateId <= (Number(props.getProperty(lastKey)) || 0)) {
+    if (updateId <= (Number(cache.get(lastKey)) || 0)) {
       return answer_(cq.id, 'Нажатие устарело: статус уже изменён позже');
     }
 
     const app = setStatus_(id, code, who);
     if (!app) return answer_(cq.id, 'Заявка не найдена на листе «Статусы»');
-    props.setProperty(lastKey, String(updateId));
+    cache.put(lastKey, String(updateId), 21600);
 
     answer_(cq.id, app.nick + ': ' + STATUSES[code].name);
 
