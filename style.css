@@ -1,0 +1,440 @@
+:root {
+  --night: #1e2033;
+  --panel: #282b44;
+  --line: #3c4063;
+  --mist: #e6e3f2;
+  --muted: #a5a2bd;
+  --brass: #c9a45c;
+  --arcane: #a487ec;
+  --ok: #6fcf97;
+  --no: #e57373;
+
+  --display: 'Tektur', 'Manrope', system-ui, sans-serif;
+  --body: 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html { color-scheme: dark; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  overflow-x: clip;
+  background:
+    radial-gradient(60rem 30rem at 50% -10rem, rgba(164, 135, 236, 0.16), transparent 70%),
+    var(--night);
+  color: var(--mist);
+  font: 400 1rem/1.6 var(--body);
+  -webkit-font-smoothing: antialiased;
+}
+
+a { color: var(--brass); text-underline-offset: 3px; }
+a:hover { color: #e3c17a; }
+
+:focus-visible { outline: 2px solid var(--arcane); outline-offset: 3px; }
+
+.visually-hidden {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
+
+.page {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: clamp(3rem, 10vh, 6rem) 1.25rem 3rem;
+}
+
+/* ---------- Шапка ---------- */
+
+.brand {
+  margin: 0 0 0.75rem;
+  font: 700 1rem/1 var(--display);
+  letter-spacing: 0.04em;
+  color: var(--brass);
+}
+
+h1 {
+  margin: 0;
+  font: 700 clamp(2rem, 6vw, 2.75rem)/1.1 var(--display);
+  letter-spacing: -0.01em;
+}
+
+.lead {
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+}
+
+/* ---------- Поиск ---------- */
+
+.search {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 2rem;
+}
+
+.search input {
+  flex: 1;
+  min-width: 0;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--mist);
+  font: 600 1.125rem/1.2 var(--body);
+}
+
+.search input::placeholder { color: #75738f; font-weight: 400; }
+.search input:focus { border-color: var(--arcane); outline: none; box-shadow: 0 0 0 3px rgba(164, 135, 236, 0.25); }
+
+.search button {
+  padding: 0 1.4rem;
+  border: 0;
+  border-radius: 10px;
+  background: var(--brass);
+  color: #1e1a10;
+  font: 700 1rem/1 var(--body);
+  cursor: pointer;
+}
+
+.search button:hover { background: #d8b46c; }
+.search button:disabled { opacity: 0.6; cursor: progress; }
+
+/* ---------- Результат ---------- */
+
+.result { margin-top: 2rem; display: grid; gap: 1rem; }
+
+.message { margin: 0; color: var(--muted); }
+.message-error { color: var(--no); }
+
+.card {
+  padding: 1.5rem 1.5rem 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--panel);
+}
+
+.result-title {
+  margin: 0;
+  font: 600 1rem/1.4 var(--body);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.card-role {
+  margin: 0;
+  font: 700 1.5rem/1.2 var(--display);
+}
+
+.card-meta { margin: 0.25rem 0 0; color: var(--muted); }
+
+/* Путь заявки: три узла на «проводе» */
+
+.path {
+  --dot: 1.25rem;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: 1.75rem 0 1.25rem;
+  padding: 0;
+  list-style: none;
+}
+
+/* провод от центра первого узла до центра последнего */
+.path::before,
+.path::after {
+  content: '';
+  position: absolute;
+  top: calc(var(--dot) / 2 - 1.5px);
+  left: calc(100% / 6);
+  right: calc(100% / 6);
+  height: 3px;
+  border-radius: 3px;
+  background: var(--line);
+}
+
+.path::after {
+  background: linear-gradient(90deg, var(--brass), var(--arcane));
+  transform-origin: left;
+  transform: scaleX(var(--progress, 0));
+  animation: charge 0.9s cubic-bezier(0.3, 0.7, 0.2, 1) both;
+}
+
+@keyframes charge { from { transform: scaleX(0); } }
+
+.node {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.6rem;
+  text-align: center;
+}
+
+.dot {
+  width: var(--dot);
+  height: var(--dot);
+  border: 3px solid var(--line);
+  border-radius: 50%;
+  background: var(--night);
+}
+
+.label {
+  font-size: 0.875rem;
+  line-height: 1.3;
+  color: #8a88a6;
+}
+
+.node.is-done .dot { border-color: var(--brass); background: var(--brass); }
+.node.is-done .label { color: var(--muted); }
+
+.node.is-current .dot {
+  border-color: var(--arcane);
+  background: var(--arcane);
+  box-shadow: 0 0 0 5px rgba(164, 135, 236, 0.2), 0 0 18px 2px rgba(164, 135, 236, 0.55);
+}
+.node.is-current .label { color: var(--mist); font-weight: 700; }
+
+.card[data-status="ok"] .node.is-current .dot {
+  border-color: var(--ok); background: var(--ok);
+  box-shadow: 0 0 0 5px rgba(111, 207, 151, 0.2), 0 0 18px 2px rgba(111, 207, 151, 0.5);
+}
+.card[data-status="ok"] .node.is-current .label { color: var(--ok); }
+
+.card[data-status="no"] .node.is-current .dot {
+  border-color: var(--no); background: var(--no);
+  box-shadow: 0 0 0 5px rgba(229, 115, 115, 0.2);
+}
+.card[data-status="no"] .node.is-current .label { color: var(--no); }
+.card[data-status="no"] .path::after { background: linear-gradient(90deg, var(--brass), var(--no)); }
+
+.card-note { margin: 0; }
+.card-dates { margin: 0.5rem 0 0; font-size: 0.875rem; color: var(--muted); }
+
+/* ---------- Низ ---------- */
+
+.foot {
+  margin-top: 3rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+.foot p { margin: 0; }
+
+/* ================= Эффекты ================= */
+
+.sparks {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.page { position: relative; z-index: 1; }
+
+/* Рунный круг за заголовком */
+
+.intro { position: relative; }
+
+.sigil {
+  position: absolute;
+  z-index: -1;
+  top: -6.5rem;
+  right: -7rem;
+  width: 22rem;
+  height: 22rem;
+  opacity: 0.4;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: translate 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+  filter: drop-shadow(0 0 6px rgba(164, 135, 236, 0.6));
+  animation: sigil-in 1.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.sigil .ring { stroke: var(--arcane); stroke-width: 1.2; }
+.sigil .ring.thin { stroke-width: 0.6; }
+.sigil .ring.dashed { stroke-dasharray: 2 5; }
+.sigil .ticks { stroke: var(--brass); stroke-width: 5; stroke-dasharray: 0.8 6.2; }
+.sigil .ticks.small { stroke-width: 3; stroke-dasharray: 0.6 4; }
+.sigil .glyphs use { stroke: var(--brass); stroke-width: 1.4; }
+.sigil .core { fill: var(--arcane); stroke: none; animation: core 3s ease-in-out infinite; }
+
+.sigil-outer { animation: spin 90s linear infinite; transform-origin: center; }
+.sigil-inner { animation: spin 60s linear infinite reverse; transform-origin: center; }
+
+@keyframes spin { to { rotate: 360deg; } }
+@keyframes core { 50% { opacity: 0.4; r: 9; } }
+@keyframes sigil-in { from { opacity: 0; scale: 0.7; rotate: -40deg; } }
+
+.brand { text-shadow: 0 0 14px rgba(201, 164, 92, 0.55); }
+
+/* Перелив заголовка: латунь и магия проходят по тексту */
+
+h1 {
+  background: linear-gradient(100deg,
+    var(--mist) 0%, var(--mist) 38%,
+    #f0d39a 46%, var(--arcane) 54%,
+    var(--mist) 62%, var(--mist) 100%);
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 7s ease-in-out infinite;
+}
+
+@keyframes shimmer {
+  0%, 15% { background-position: 100% 0; }
+  65%, 100% { background-position: 0 0; }
+}
+
+/* Поиск */
+
+.search input { transition: border-color 0.2s, box-shadow 0.3s; }
+.search input:focus {
+  box-shadow: 0 0 0 3px rgba(164, 135, 236, 0.25), 0 0 28px rgba(164, 135, 236, 0.25);
+}
+
+.search button {
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 0 0 rgba(201, 164, 92, 0);
+  transition: background 0.2s, box-shadow 0.3s, transform 0.15s;
+}
+.search button::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.55) 50%, transparent 70%);
+  translate: -120% 0;
+}
+.search button:hover { box-shadow: 0 0 24px rgba(201, 164, 92, 0.45); }
+.search button:hover::after { translate: 120% 0; transition: translate 0.7s ease; }
+.search button:active { transform: translateY(1px) scale(0.98); }
+
+/* Загрузка: крутящаяся руна */
+
+.message-loading {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.message-loading::before {
+  content: '';
+  flex: none;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  border: 2px dashed var(--arcane);
+  border-top-color: var(--brass);
+  box-shadow: 0 0 12px rgba(164, 135, 236, 0.5);
+  animation: spin 1.1s linear infinite;
+}
+
+/* Карточки: появление по очереди и живая рамка цвета статуса */
+
+@property --angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.card {
+  --glow: var(--arcane);
+  position: relative;
+  isolation: isolate;
+  background: linear-gradient(160deg, rgba(48, 51, 82, 0.92), rgba(36, 38, 62, 0.92));
+  backdrop-filter: blur(6px);
+  animation: card-in 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 120ms);
+}
+.card[data-status="wait"] { --glow: var(--brass); }
+.card[data-status="ok"] { --glow: var(--ok); }
+.card[data-status="no"] { --glow: var(--no); }
+
+.card::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border-radius: inherit;
+  padding: 1px;
+  background: conic-gradient(from var(--angle), transparent 0deg, var(--glow) 60deg, transparent 140deg, transparent 360deg);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: orbit 5s linear infinite;
+}
+
+.card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  border-radius: inherit;
+  box-shadow: 0 10px 40px -12px var(--glow);
+  opacity: 0.45;
+}
+
+@keyframes orbit { to { --angle: 360deg; } }
+@keyframes card-in {
+  from { opacity: 0; transform: translateY(18px) scale(0.98); filter: blur(4px); }
+}
+
+/* Искра бежит по проводу до текущего этапа */
+
+.path .spark {
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--dot) / 2 - 4px);
+  left: calc(100% / 6);
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 6px 2px var(--glow), 0 0 16px 4px var(--glow);
+  opacity: 0;
+  animation: run 2.4s cubic-bezier(0.5, 0, 0.6, 1) 1s infinite;
+}
+.card[data-status="wait"] .path .spark { display: none; }
+
+@keyframes run {
+  10% { opacity: 1; }
+  85% { opacity: 1; }
+  100% { left: calc(100% / 6 + 100% * 2 / 3 * var(--progress)); opacity: 0; }
+}
+
+/* Текущий узел: расходящиеся кольца */
+
+.node.is-current .dot { position: relative; }
+.node.is-current .dot::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 2px solid var(--glow);
+  animation: ping 2s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+.card[data-status="ok"] .node.is-current .dot::after,
+.card[data-status="no"] .node.is-current .dot::after { animation-iteration-count: 3; }
+
+@keyframes ping { 80%, 100% { transform: scale(2.6); opacity: 0; } }
+
+@media (max-width: 30rem) {
+  .sigil { width: 15rem; height: 15rem; top: -4.5rem; right: -5rem; opacity: 0.3; }
+}
+
+@media (max-width: 30rem) {
+  .search { flex-direction: column; }
+  .search button { padding: 0.9rem; }
+  .card { padding: 1.25rem 1rem 1rem; }
+  .label { font-size: 0.8125rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .path .spark { display: none; }
+}

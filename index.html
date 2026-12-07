@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Статус заявки в персонал TechnoMagic</title>
+  <meta name="description" content="Проверьте, на каком этапе ваша заявка в персонал TechnoMagic.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Tektur:wght@500;700&family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="sparks" class="sparks" aria-hidden="true"></canvas>
+
+  <main class="page">
+    <header class="intro">
+      <svg class="sigil" viewBox="-100 -100 200 200" aria-hidden="true">
+        <defs>
+          <path id="g1" d="M0 -5 L4 3 L-4 3 Z M0 -5 V6" />
+          <path id="g2" d="M-4 -4 H4 M0 -4 V5 M-3 5 H3" />
+          <path id="g3" d="M-4 4 L0 -5 L4 4 M-2 0 H2" />
+          <path id="g4" d="M-4 -3 A4 4 0 1 0 4 -3 M0 1 V6" />
+        </defs>
+        <g class="sigil-outer">
+          <circle r="96" class="ring" />
+          <circle r="90" class="ticks" />
+          <circle r="78" class="ring thin" />
+          <g class="glyphs">
+            <use href="#g1" transform="rotate(0) translate(0 -84)" />
+            <use href="#g2" transform="rotate(45) translate(0 -84)" />
+            <use href="#g3" transform="rotate(90) translate(0 -84)" />
+            <use href="#g4" transform="rotate(135) translate(0 -84)" />
+            <use href="#g1" transform="rotate(180) translate(0 -84)" />
+            <use href="#g2" transform="rotate(225) translate(0 -84)" />
+            <use href="#g3" transform="rotate(270) translate(0 -84)" />
+            <use href="#g4" transform="rotate(315) translate(0 -84)" />
+          </g>
+        </g>
+        <g class="sigil-inner">
+          <polygon points="0,-62 54,31 -54,31" class="ring thin" />
+          <polygon points="0,62 54,-31 -54,-31" class="ring thin" />
+          <circle r="62" class="ring thin dashed" />
+          <circle r="30" class="ring" />
+          <circle r="22" class="ticks small" />
+        </g>
+        <circle r="7" class="core" />
+      </svg>
+      <p class="brand">TechnoMagic</p>
+      <h1>Статус заявки в персонал</h1>
+      <p class="lead">Введите игровой ник, который указали в форме.</p>
+    </header>
+
+    <form class="search" id="search" autocomplete="off">
+      <label class="visually-hidden" for="nick">Игровой ник</label>
+      <input id="nick" name="nick" type="text" placeholder="Ваш ник" maxlength="32" spellcheck="false" required>
+      <button type="submit">Проверить</button>
+    </form>
+
+    <section id="result" class="result" aria-live="polite"></section>
+
+    <footer class="foot">
+      <p>Ещё не подавали заявку? <a href="https://docs.google.com/forms/d/e/1FAIpQLSdpStyA6VX3cWtWCRl41wriJjMWoDufmiTo15hfPF7UqmWczA/viewform" target="_blank" rel="noopener">Заполнить форму</a></p>
+    </footer>
+  </main>
+
+  <template id="card-tpl">
+    <article class="card">
+      <header class="card-head">
+        <h3 class="card-role"></h3>
+        <p class="card-meta"></p>
+      </header>
+      <ol class="path">
+        <li class="spark" aria-hidden="true"></li>
+        <li class="node" data-step="wait"><span class="dot" aria-hidden="true"></span><span class="label">Ожидание</span></li>
+        <li class="node" data-step="review"><span class="dot" aria-hidden="true"></span><span class="label">На рассмотрении</span></li>
+        <li class="node" data-step="final"><span class="dot" aria-hidden="true"></span><span class="label">Решение</span></li>
+      </ol>
+      <p class="card-note"></p>
+      <p class="card-dates"></p>
+    </article>
+  </template>
+
+  <script src="config.js"></script>
+  <script src="fx.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
