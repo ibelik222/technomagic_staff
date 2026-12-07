@@ -127,8 +127,12 @@ function addApplication_(info) {
       if (rows[i][COL.resp - 1] === info.respId) return { id: rows[i][COL.id - 1] };
       maxId = Math.max(maxId, Number(rows[i][COL.id - 1]) || 0);
     }
-    const id = maxId + 1;
+    // Номера не переиспользуются: если удалить последние строки, у новой заявки не будет номера
+    // удалённой, и кнопки её старого сообщения в Telegram не тронут новую.
+    const props = PropertiesService.getScriptProperties();
+    const id = Math.max(maxId, Number(props.getProperty('LAST_ID')) || 0) + 1;
     sh.appendRow([id, info.nick, info.role, info.server, info.date, STATUSES.wait.name, new Date(), '', info.respId]);
+    props.setProperty('LAST_ID', String(id));
     return { id: id };
   } finally {
     lock.releaseLock();
