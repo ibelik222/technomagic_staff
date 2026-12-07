@@ -8,6 +8,7 @@
 //   onFormSubmit   — новая заявка: строка на листе «Статусы» и сообщение в админ-чат с кнопками статуса.
 //   doPost         — Telegram присылает нажатия кнопок; статус пишется в лист, сообщение обновляется.
 //                    После «Отклонить» бот спрашивает причину; ответ админа пишется в колонку «Комментарий».
+//                    «🗑 Удалить» (с подтверждением) убирает заявку с листа и со страницы.
 //   doGet          — страница на GitHub Pages спрашивает статус по нику: ?nick=...
 //   setupWebhook   — запустить один раз: направляет кнопки Telegram на воркер Cloudflare
 //                    (cloudflare-worker/worker.js), который сразу отвечает Telegram «200 OK».
@@ -156,6 +157,19 @@ function setStatus_(id, code, who) {
   return null;
 }
 
+/** Удаляет строку заявки с листа «Статусы». Вызывать под блокировкой скрипта. */
+function deleteApplication_(id) {
+  const sh = sheet_();
+  const rows = rows_(sh);
+  for (let i = 0; i < rows.length; i++) {
+    if (Number(rows[i][COL.id - 1]) === id) {
+      sh.deleteRow(i + 2);
+      return { id: id, nick: rows[i][COL.nick - 1] };
+    }
+  }
+  return null;
+}
+
 /** Записывает причину отказа. Вызывать под блокировкой скрипта. */
 function setComment_(id, text) {
   const sh = sheet_();
@@ -179,8 +193,17 @@ function keyboard_(id) {
     inline_keyboard: [
       [b('review', '🔎 На рассмотрении')],
       [b('ok', '✅ Принять'), b('no', '❌ Отклонить')],
-      [b('wait', '🕓 Ожидание')],
+      [b('wait', '🕓 Ожидание'), { text: '🗑 Удалить', callback_data: 'del:' + id }],
     ],
+  };
+}
+
+function confirmDeleteKeyboard_(id) {
+  return {
+    inline_keyboard: [[
+      { text: '🗑 Да, удалить', callback_data: 'del:' + id + ':yes' },
+      { text: '↩️ Отмена', callback_data: 'del:' + id + ':no' },
+    ]],
   };
 }
 
@@ -210,15 +233,39 @@ function doPost(e) {
   return ok_();
 }
 
+function whoName_(from) {
+  from = from || {};
+  return from.username ? '@' + from.username : [from.first_name, from.last_name].filter(Boolean).join(' ');
+}
+
+/** Заменяет строку «📌 Статус: …» в конце сообщения заявки, форматирование выше сохраняется. */
+function editStatusLine_(msg, line, markup) {
+  const text = msg.text || '';
+  let cut = text.lastIndexOf(STATUS_MARK);
+  if (cut === -1) cut = text.length;
+  const entities = (msg.entities || []).filter(function (en) { return en.offset + en.length <= cut; });
+  const params = {
+    chat_id: msg.chat.id,
+    message_id: msg.message_id,
+    text: text.slice(0, cut) + STATUS_MARK + line,
+    entities: entities,
+    disable_web_page_preview: true,
+  };
+  if (markup) params.reply_markup = markup;
+  tg_('editMessageText', params);
+}
+
 function handleCallback_(cq, updateId) {
+  if (!cq.message || String(cq.message.chat.id) !== String(CHAT_ID)) return answer_(cq.id, 'Нет доступа');
+  const d = /^del:(\d+)(?::(yes|no))?$/.exec(cq.data || '');
+  if (d) return handleDelete_(cq, Number(d[1]), d[2]);
+
   const m = /^st:(\d+):(\w+)$/.exec(cq.data || '');
   if (!m || !STATUSES[m[2]]) return answer_(cq.id, 'Неизвестная кнопка');
-  if (!cq.message || String(cq.message.chat.id) !== String(CHAT_ID)) return answer_(cq.id, 'Нет доступа');
 
   const id = Number(m[1]);
   const code = m[2];
-  const from = cq.from || {};
-  const who = from.username ? '@' + from.username : [from.first_name, from.last_name].filter(Boolean).join(' ');
+  const who = whoName_(cq.from);
 
   // Под одной блокировкой: проверка порядка, запись в лист и правка сообщения.
   // Так при быстрых нажатиях подряд и в таблице, и в чате остаётся последнее нажатие.
@@ -237,23 +284,42 @@ function handleCallback_(cq, updateId) {
 
     answer_(cq.id, app.nick + ': ' + STATUSES[code].name);
 
-    // Меняем только строку статуса в конце сообщения, форматирование выше сохраняется.
     const msg = cq.message;
-    const text = msg.text || '';
-    let cut = text.lastIndexOf(STATUS_MARK);
-    if (cut === -1) cut = text.length;
-    const entities = (msg.entities || []).filter(function (en) { return en.offset + en.length <= cut; });
-    tg_('editMessageText', {
-      chat_id: msg.chat.id,
-      message_id: msg.message_id,
-      text: text.slice(0, cut) + STATUS_MARK + statusText_(code, who),
-      entities: entities,
-      disable_web_page_preview: true,
-      reply_markup: keyboard_(app.id),
-    });
+    editStatusLine_(msg, statusText_(code, who), keyboard_(app.id));
 
     // Только что отклонили — спрашиваем причину ответом на заявку.
     if (code === 'no' && app.prevStatus !== STATUSES.no.name) askReason_(msg, app, who);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ---------- Удаление заявки ----------
+// «🗑 Удалить» сначала просит подтверждения: кнопки статуса временно сменяются на «Да, удалить» / «Отмена».
+// После удаления строки нет на листе — заявка пропадает со страницы, а сообщение остаётся
+// в чате без кнопок, с пометкой, кто и когда удалил.
+
+function handleDelete_(cq, id, step) {
+  const msg = cq.message;
+  if (!step) {
+    answer_(cq.id, 'Удалить заявку №' + id + '? Подтвердите кнопкой.');
+    tg_('editMessageReplyMarkup', { chat_id: msg.chat.id, message_id: msg.message_id, reply_markup: confirmDeleteKeyboard_(id) });
+    return;
+  }
+  if (step === 'no') {
+    answer_(cq.id, 'Удаление отменено');
+    tg_('editMessageReplyMarkup', { chat_id: msg.chat.id, message_id: msg.message_id, reply_markup: keyboard_(id) });
+    return;
+  }
+
+  const who = whoName_(cq.from);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const app = deleteApplication_(id);
+    answer_(cq.id, app ? app.nick + ': заявка удалена' : 'Заявка уже удалена');
+    const when = Utilities.formatDate(new Date(), 'Europe/Moscow', 'dd.MM HH:mm');
+    editStatusLine_(msg, '🗑 Удалена — ' + who + ', ' + when + ' МСК', null);
   } finally {
     lock.releaseLock();
   }
@@ -286,8 +352,7 @@ function handleReply_(msg) {
   if (!m || !text) return;
 
   const comment = text.length > COMMENT_MAX ? text.slice(0, COMMENT_MAX) + '…' : text;
-  const from = msg.from || {};
-  const who = from.username ? '@' + from.username : [from.first_name, from.last_name].filter(Boolean).join(' ');
+  const who = whoName_(msg.from);
 
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
